@@ -36,3 +36,7 @@ build/
 # General
 # =========================
 .env
+
+*.pdf
+venv/
+node_modules/
