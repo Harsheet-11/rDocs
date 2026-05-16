@@ -1,0 +1,38 @@
+# =========================
+# Python
+# =========================
+backend/venv/
+backend/__pycache__/
+backend/**/*.pyc
+
+# Environment variables
+backend/.env
+frontend/.env
+
+# Uploaded PDFs
+backend/uploads/
+
+# Logs
+*.log
+
+# macOS
+.DS_Store
+
+# VSCode
+.vscode/
+
+# =========================
+# Node / Frontend
+# =========================
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# Build artifacts
+dist/
+build/
+
+# =========================
+# General
+# =========================
+.env
