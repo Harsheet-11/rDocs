@@ -41,4 +41,9 @@ build/
 venv/
 node_modules/
 
+__pycache__/
+*.pyc
+uploads/
+*.db
+
 

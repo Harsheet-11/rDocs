@@ -7,10 +7,27 @@ from pathlib import Path
 import logging
 import uuid
 import os
+from contextlib import asynccontextmanager
 
 from app.services.pdf_parser import parse_pdf
 
-app = FastAPI()
+from app.database.sqlite_db import (
+    initialize_database,
+    create_paper,
+    update_paper_status,
+    save_lines,
+    save_results,
+    get_paper,
+    get_paper_lines,
+    get_paper_results
+)
+
+from app.services.pdf_parser import parse_pdf
+from app.services.analyzer import analyze_paper
+
+from dotenv import load_dotenv
+load_dotenv()
+
 
 origins = [
     "http://127.0.0.1:3000",
@@ -18,6 +35,20 @@ origins = [
 ]
 
 logger = logging.getLogger(__name__)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("Server starting up...")
+    
+    initialize_database()
+    
+    logger.info("Database ready")
+
+    yield
+
+    logger.info("Server shutting down...")
+
+app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -33,6 +64,12 @@ UPLOAD_DIR.mkdir(exist_ok=True)
 
 logger.info(f"Upload directory: {UPLOAD_DIR}")
 
+@app.on_event("startup")
+async def startup_event():
+    logger.info("Server starting up...")
+    initialize_database()
+    logger.info("Database ready")
+
 @app.get("/api/health")
 async def health_check():
     return {
@@ -44,122 +81,157 @@ async def health_check():
 
 @app.post("/api/upload")
 async def upload_pdf(file: UploadFile = File(...)):
-    
-    logger.info(f"Received upload request for file: {file.filename}")
-    
-    #  VALIDATION 1: Check file extension
-    ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "pdf"}
-    
+
+    logger.info(f"Upload request: {file.filename}")
+
+    # ── VALIDATION ─────────────────────────────────────────────────────────
     if not file.filename:
+        raise HTTPException(status_code=400, detail="Filename is missing")
+
+    if not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files accepted")
+
+    if file.content_type and file.content_type != "application/pdf":
         raise HTTPException(
             status_code=400,
-            detail="Filename is missing."
-        )
-        
-    extension = file.filename.split(".")[-1].lower()
-    
-    if extension not in ALLOWED_EXTENSIONS:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Extension '{extension}' not allowed."
+            detail=f"Invalid file type: {file.content_type}"
         )
 
-    
-
-    # VALIDATION 2: Check MIME type
-    ALLOWED_TYPES = ["application/pdf", "image/png", "image/jpeg"]
-    
-    if file.content_type not in ALLOWED_TYPES:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid file type: {file.content_type}. Expected application/pdf"
-        )
-        
+    # ── PREPARE FILE PATH ──────────────────────────────────────────────────
     unique_id = str(uuid.uuid4())
     unique_filename = f"{unique_id}.pdf"
     file_path = UPLOAD_DIR / unique_filename
-    
-    
+
     try:
-        
-    # READ FILE CONTENT
-       content = await file.read()
-       
-       MAX_SIZE = 50 * 1024 * 1024
-       
-    #    VALIDATE FILE SIZE
-       if len(content) > MAX_SIZE:
+        content = await file.read()
+
+        # ── SIZE VALIDATION ───────────────────────────────────────────────
+        max_size = 50 * 1024 * 1024  # 50MB
+        if len(content) > max_size:
             raise HTTPException(
                 status_code=400,
-                detail="File too large. Maximum size is 50MB."
+                detail="File too large. Maximum 50MB."
             )
-            
-        # VALIDATE PDF HEADER
-       if not content.startswith(b"%PDF"):
-            raise HTTPException(
-                status_code=400,
-                detail="Invalid PDF file."
-            )
-            
-    #    CREATE UNIQUE FILE PATH
-       unique_id = str(uuid.uuid4())
-       file_path = UPLOAD_DIR / f"{unique_id}.pdf"
-       
-    #    SAVE FILE
-       with open(file_path, "wb") as f:
+
+        # ── SAVE FILE ──────────────────────────────────────────────────────
+        with open(file_path, "wb") as f:
             f.write(content)
 
-       logger.info(f"Saved uploaded PDF: {file_path}")
-       
-       result = parse_pdf(str(file_path))
-       
-       if not result["success"]:
+        # ── PARSE PDF ──────────────────────────────────────────────────────
+        parse_result = parse_pdf(str(file_path))
+
+        if not parse_result["success"]:
             raise HTTPException(
                 status_code=400,
-                detail=result["error"]
+                detail=parse_result["error"]
             )
 
-       logger.info("PDF parsed successfully")
-       
-       
-       return {
+        # ── DATABASE SAVE ──────────────────────────────────────────────────
+        paper_id = create_paper(file.filename)
+        save_lines(paper_id, parse_result["lines"])
+
+        update_paper_status(
+            paper_id,
+            "parsed",
+            total_pages=parse_result["total_pages"],
+            total_lines=parse_result["total_lines"]
+        )
+
+        logger.info(f"Paper {paper_id} parsed and saved successfully")
+
+        # ── RESPONSE ───────────────────────────────────────────────────────
+        return {
             "success": True,
+            "paper_id": paper_id,
             "file_id": unique_id,
             "filename": file.filename,
-            "total_pages": result["total_pages"],
-            "total_lines": result["total_lines"],
-            "lines": result["lines"]
+            "total_pages": parse_result["total_pages"],
+            "total_lines": parse_result["total_lines"],
+            "lines": parse_result["lines"]
         }
-       
+
     except HTTPException:
         raise
 
     except Exception as e:
-        logger.exception("Unexpected server error")
-
+        logger.exception("Unexpected server error during upload")
         raise HTTPException(
             status_code=500,
-            detail="Server error while processing PDF."
+            detail="Server error while processing PDF"
+        )
+            
+# Triggers AI analysis on a previously uploaded paper           
+@app.post("/api/analyze/{paper_id}")
+async def analyze_paper_endpoint(paper_id: int):
+    
+    logger.info(f"Analysis requested for paper {paper_id}")
+    
+    paper = get_paper(paper_id)
+    
+    if not paper:
+        raise HTTPException(
+            status_code=404,  # 404 = Not Found
+            detail=f"Paper with id {paper_id} not found"
         )
         
-@app.get("/api/pdf/{file_id}")
-async def get_pdf(file_id: str):
-    path = f"uploads/{file_id}.pdf"
-
-    print("REQUESTED FILE:", file_id)
-    print("LOOKING FOR:", path)
-    print("EXISTS:", os.path.exists(path))
-
-    if not os.path.exists(path):
-        raise HTTPException(404, "PDF not found")
-
-    return FileResponse(path, media_type="application/pdf")
+    existing_results = get_paper_results(paper_id)
+    if existing_results is not None:
+        logger.info(f"Paper {paper_id} already analyzed, returning cached results")
+        return {
+            "success": True,
+            "paper_id": paper_id,
+            "total_claims": len(existing_results),
+            "claims": existing_results,
+            "cached": True  # tell frontend this is from cache
+        }
+        
+    lines = get_paper_lines(paper_id)
     
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run(
-        "main:app",   # "main" = file name, "app" = the FastAPI instance variable name
-        host="0.0.0.0",  # listen on all network interfaces
-        port=8000,        # port number
-        reload=True       # auto-restart when code changes (development only)
-    )
+    if not lines:
+        raise HTTPException(
+            status_code=400,
+            detail=f"No lines found for paper {paper_id}. Upload may have failed."
+        )
+        
+    logger.info(f"Running AI analysis on {len(lines)} lines for paper {paper_id}")
+    
+    analysis_result = analyze_paper(lines)
+    
+    if not analysis_result["success"]:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Analysis failed: {analysis_result.get('error', 'Unknown error')}"
+        )
+        
+    save_results(paper_id, analysis_result["claims"])
+    update_paper_status(paper_id, "analyzed")
+    
+    logger.info(f"Analysis complete: {analysis_result['total_claims']} claims for paper {paper_id}")
+    
+    return {
+        "success": True,
+        "paper_id": paper_id,
+        "total_claims": analysis_result["total_claims"],
+        "claims": analysis_result["claims"],
+        "cached": False
+    }
+        
+        
+        
+@app.get("/api/paper/{paper_id}")
+async def get_paper_data(paper_id: int):
+    
+    paper = get_paper(paper_id)
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found")
+    
+    lines = get_paper_lines(paper_id)
+    claims = get_paper_results(paper_id)
+    # claims will be None if paper has not been analyzed yet
+    
+    return {
+        "paper": paper,
+        "lines": lines,
+        "claims": claims  # None = not analyzed, list = analyzed
+    }
+    

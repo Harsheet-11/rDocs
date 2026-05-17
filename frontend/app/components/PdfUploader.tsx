@@ -11,13 +11,18 @@ export interface PdfLine {
   text: string           
 }
 
-export interface UploadResponse {
+interface UploadResponse {
   success: boolean
-  file_id: string 
+  paper_id: number
   filename: string
   total_pages: number
   total_lines: number
-  lines: PdfLine[]
+  lines: {
+    page: number
+    line_on_page: number
+    global_line: number
+    text: string
+  }[]
 }
 
 export interface PdfUploaderProps {
