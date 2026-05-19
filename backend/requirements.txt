@@ -4,3 +4,5 @@ pdfplumber
 python-multipart
 uvicorn
 groq
+langgraph
+langchain-groq

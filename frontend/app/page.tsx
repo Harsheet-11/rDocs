@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useState, useRef, useEffect } from "react"
@@ -6,7 +5,20 @@ import axios from "axios"
 
 import PdfUploader from "./components/PdfUploader"
 import ClaimCard from "./components/ClaimCard"
+import ImplementationGuide from "./components/ImplementationGuide"
 
+interface Implementation {
+  summary?: string
+  core_technique?: string
+  steps?: string[]
+  requirements?: string[]
+  code_example?: string
+  difficulty?: string
+  time_estimate?: string
+  key_challenges?: string[]
+  datasets_needed?: string[]
+  compute_requirements?: string
+}
 
 interface PdfLine {
   page: number
@@ -38,12 +50,17 @@ interface AnalysisResponse {
   success: boolean
   paper_id: number
   total_claims: number
+  verified_claims: number
   claims: Claim[]
+  implementation: Implementation
   cached: boolean
 }
 
 export default function HomePage() {
-
+  const [implementation, setImplementation] = useState<Implementation>({})
+  const [activeTab, setActiveTab] = useState<
+    "claims" | "implementation"
+  >("claims")
 
   const [uploadResult, setUploadResult] =
     useState<UploadResponse | null>(null)
@@ -77,28 +94,41 @@ export default function HomePage() {
     setPaperId(data.paper_id)
 
     setClaims([])
+    setImplementation({})
     setAnalysisComplete(false)
     setAnalysisError(null)
     setActiveLine(null)
+    setActiveTab("claims")
   }
 
   async function handleAnalyze() {
     if (!paperId) return
 
+    console.log("🔵 ANALYZE CLICKED")
+    console.log("🔵 paperId =", paperId)
+
     setIsAnalyzing(true)
     setAnalysisError(null)
 
     try {
+      console.log("🔵 Calling backend...")
+
       const response = await axios.post<AnalysisResponse>(
         `http://localhost:8000/api/analyze/${paperId}`
       )
 
-      setClaims(response.data.claims)
+      console.log("🟢 Response:", response.data)
+
+      setClaims(response.data.claims || [])
+      setImplementation(response.data.implementation || {})
       setAnalysisComplete(true)
     } catch (err) {
+      console.log("🔴 Error:", err)
+
       if (axios.isAxiosError(err)) {
         setAnalysisError(
-          err.response?.data?.detail || "Analysis failed. Please try again."
+          err.response?.data?.detail ||
+            "Analysis failed. Please try again."
         )
       } else {
         setAnalysisError("Network error. Is backend running?")
@@ -106,43 +136,7 @@ export default function HomePage() {
     } finally {
       setIsAnalyzing(false)
     }
-
-    console.log("🔵 ANALYZE CLICKED")
-  console.log("🔵 paperId =", paperId)
-  console.log("🔵 uploadResult =", uploadResult)
-  
-  if (!paperId) {
-    console.log("🔴 ABORTING — paperId is null")
-    return
   }
-  
-  setIsAnalyzing(true)
-  setAnalysisError(null)
-  
-  try {
-    console.log("🔵 Calling backend...")
-    const response = await axios.post(
-      `http://localhost:8000/api/analyze/${paperId}`
-    )
-    console.log("🟢 Response:", response.data)
-    
-    setClaims(response.data.claims)
-    setAnalysisComplete(true)
-  } catch (err) {
-    console.log("🔴 Error:", err)
-    if (axios.isAxiosError(err)) {
-      setAnalysisError(
-        err.response?.data?.detail || "Analysis failed."
-      )
-    } else {
-      setAnalysisError("Network error.")
-    }
-  } finally {
-    setIsAnalyzing(false)
-  }
-  }
-
-  
 
   function handleLineClick(page: number, line: number) {
     if (!uploadResult) return
@@ -160,9 +154,11 @@ export default function HomePage() {
     setUploadResult(null)
     setPaperId(null)
     setClaims([])
+    setImplementation({})
     setAnalysisComplete(false)
     setAnalysisError(null)
     setActiveLine(null)
+    setActiveTab("claims")
 
     lineRefs.current.clear()
   }
@@ -325,15 +321,6 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* LOADING */}
-      {isAnalyzing && (
-        <div className="border-b border-blue-500/20 bg-blue-500/10 px-6 py-3 text-sm text-blue-300">
-          <span className="animate-pulse">
-            🤖 AI is reading the paper and extracting claims...
-          </span>
-        </div>
-      )}
-
       {/* PANELS */}
       <div className="flex h-[calc(100vh-73px)]">
         {/* LEFT PANEL */}
@@ -387,94 +374,153 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* RIGHT PANEL */}
-        <div className="flex w-1/2 flex-col">
-          <div className="border-b border-white/10 bg-black/30 px-5 py-3 backdrop-blur-xl">
-            <h2 className="text-xs font-semibold uppercase tracking-[0.25em] text-gray-400">
-              {analysisComplete ? `Claims (${claims.length})` : "Analysis"}
-            </h2>
+        {/* ── RIGHT: Claims + Implementation ── */}
+        <div className="w-1/2 flex flex-col">
+          {/* Panel header with tabs */}
+          <div className="px-4 py-0 bg-gray-900 border-b border-gray-700 shrink-0">
+            <div className="flex">
+              {/* Claims Tab */}
+              <button
+                onClick={() => setActiveTab("claims")}
+                className={`
+                  px-4 py-3 text-sm font-medium border-b-2 transition-colors
+                  ${
+                    activeTab === "claims"
+                      ? "border-blue-500 text-white"
+                      : "border-transparent text-gray-500 hover:text-gray-300"
+                  }
+                `}
+              >
+                Claims
+                {analysisComplete && (
+                  <span
+                    className="ml-2 px-1.5 py-0.5 bg-blue-700 text-blue-100 
+                               text-xs rounded-full"
+                  >
+                    {claims.length}
+                  </span>
+                )}
+              </button>
+
+              {/* Implementation Tab */}
+              <button
+                onClick={() => setActiveTab("implementation")}
+                className={`
+                  px-4 py-3 text-sm font-medium border-b-2 transition-colors
+                  ${
+                    activeTab === "implementation"
+                      ? "border-blue-500 text-white"
+                      : "border-transparent text-gray-500 hover:text-gray-300"
+                  }
+                `}
+              >
+                Implementation Guide
+              </button>
+            </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-5 py-5">
-            {/* NOT ANALYZED */}
-            {!isAnalyzing && !analysisComplete && (
-              <div className="flex h-full flex-col items-center justify-center text-center">
-                <div className="rounded-3xl border border-white/10 bg-white/5 p-10 backdrop-blur-xl">
-                  <div className="text-7xl">🤖</div>
+          <div className="flex-1 overflow-y-auto p-4">
+            {/* ── CLAIMS TAB ── */}
+            {activeTab === "claims" && (
+              <>
+                {!isAnalyzing && !analysisComplete && (
+                  <div className="flex flex-col items-center justify-center h-full text-center">
+                    <div className="text-6xl mb-6">🤖</div>
 
-                  <h3 className="mt-6 text-2xl font-semibold">
-                    Ready to Analyze
-                  </h3>
+                    <h3 className="text-white font-semibold text-lg mb-2">
+                      Ready to Analyze
+                    </h3>
 
-                  <p className="mx-auto mt-4 max-w-md leading-relaxed text-gray-400">
-                    Extract claims, verify evidence, generate implementation
-                    insights, and map references directly to source lines.
-                  </p>
+                    <p className="text-gray-400 text-sm max-w-xs mb-6">
+                      Click Analyze to have AI extract claims with
+                      evidence verification and an implementation
+                      guide.
+                    </p>
 
-                  <button
-                    onClick={handleAnalyze}
-                    className="mt-8 rounded-2xl bg-blue-600 px-6 py-3 font-medium text-white transition hover:bg-blue-500"
-                  >
-                    🤖 Analyze Paper
-                  </button>
-                </div>
-              </div>
+                    <button
+                      onClick={handleAnalyze}
+                      className="px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-medium"
+                    >
+                      🤖 Analyze Paper
+                    </button>
+                  </div>
+                )}
+
+                {isAnalyzing && (
+                  <div className="flex flex-col items-center justify-center h-full text-center">
+                    <div className="text-6xl mb-6 animate-pulse">
+                      🔍
+                    </div>
+
+                    <h3 className="text-white font-semibold text-lg mb-2">
+                      Running AI Pipeline...
+                    </h3>
+
+                    <p className="text-gray-400 text-sm max-w-xs">
+                      Three specialized agents are working in
+                      parallel: extracting claims, verifying
+                      evidence, and building the implementation
+                      guide. This takes 20-60 seconds.
+                    </p>
+                  </div>
+                )}
+
+                {analysisComplete && claims.length > 0 && (
+                  <div>
+                    <p className="text-gray-500 text-xs mb-4">
+                      Click any location reference to jump to that
+                      line in the paper.
+                    </p>
+
+                    <div className="space-y-4">
+                      {claims.map((claim, index) => (
+                        <ClaimCard
+                          key={index}
+                          claim={claim}
+                          index={index + 1}
+                          onLineClick={handleLineClick}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {analysisComplete && claims.length === 0 && (
+                  <div className="flex flex-col items-center justify-center h-full text-center">
+                    <div className="text-6xl mb-4">🤷</div>
+
+                    <h3 className="text-white font-semibold mb-2">
+                      No Claims Found
+                    </h3>
+
+                    <p className="text-gray-400 text-sm max-w-xs">
+                      Try a different paper or click Re-analyze.
+                    </p>
+                  </div>
+                )}
+              </>
             )}
 
-            {/* ANALYZING */}
-            {isAnalyzing && (
-              <div className="flex h-full flex-col items-center justify-center text-center">
-                <div className="rounded-3xl border border-white/10 bg-white/5 p-10 backdrop-blur-xl">
-                  <div className="animate-pulse text-7xl">🔍</div>
+            {/* ── IMPLEMENTATION TAB ── */}
+            {activeTab === "implementation" && (
+              <>
+                {!analysisComplete && (
+                  <div className="flex flex-col items-center justify-center h-full text-center">
+                    <div className="text-6xl mb-4">📋</div>
 
-                  <h3 className="mt-6 text-2xl font-semibold">
-                    Analyzing Paper...
-                  </h3>
+                    <p className="text-gray-400 text-sm">
+                      Analyze the paper first to see the
+                      implementation guide.
+                    </p>
+                  </div>
+                )}
 
-                  <p className="mx-auto mt-4 max-w-md leading-relaxed text-gray-400">
-                    AI is reading the paper and extracting claims with evidence
-                    references.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* CLAIMS */}
-            {analysisComplete && claims.length > 0 && (
-              <div>
-                <div className="mb-5 rounded-2xl border border-white/10 bg-white/3 px-4 py-3 text-sm text-gray-400">
-                  Click any claim location to jump directly to that paper line.
-                </div>
-
-                <div className="space-y-4">
-                  {claims.map((claim, index) => (
-                    <ClaimCard
-                      key={index}
-                      claim={claim}
-                      index={index + 1}
-                      onLineClick={handleLineClick}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* NO CLAIMS */}
-            {analysisComplete && claims.length === 0 && (
-              <div className="flex h-full flex-col items-center justify-center text-center">
-                <div className="rounded-3xl border border-white/10 bg-white/5 p-10 backdrop-blur-xl">
-                  <div className="text-7xl">🤷</div>
-
-                  <h3 className="mt-6 text-2xl font-semibold">
-                    No Claims Found
-                  </h3>
-
-                  <p className="mx-auto mt-4 max-w-md leading-relaxed text-gray-400">
-                    The AI could not identify strong claims in this paper.
-                    Try re-analyzing or uploading another document.
-                  </p>
-                </div>
-              </div>
+                {analysisComplete && (
+                  <ImplementationGuide
+                    implementation={implementation}
+                  />
+                )}
+              </>
             )}
           </div>
         </div>
