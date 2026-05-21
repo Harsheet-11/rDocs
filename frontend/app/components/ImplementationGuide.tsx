@@ -3,8 +3,6 @@
 // WHAT THIS FILE DOES:
 // Displays the implementation guide extracted by the AI
 // Shows: summary, steps, requirements, code example, difficulty, time
-//
-// NEW IN PHASE 3: this whole component is new
 // The right panel now has TWO tabs: Claims | Implementation
 
 interface Implementation {

@@ -1,49 +1,52 @@
-# =========================
-# Python
-# =========================
-backend/venv/
-backend/__pycache__/
-backend/**/*.pyc
-
-# Environment variables
-backend/.env
-frontend/.env
-
-# Uploaded PDFs
-backend/uploads/
-
-# Logs
-*.log
-
-# macOS
-.DS_Store
-
-# VSCode
-.vscode/
-
-# =========================
-# Node / Frontend
-# =========================
-frontend/node_modules/
-frontend/.next/
-frontend/out/
-
-# Build artifacts
-dist/
-build/
-
-# =========================
-# General
-# =========================
 .env
+.env.local
+.env.production
+.env.development
 
-*.pdf
 venv/
-node_modules/
+env/
+.venv/
+.env/
 
 __pycache__/
+*.py[cod]
+*$py.class
 *.pyc
-uploads/
+*.pyo
+
+dist/
+build/
+*.egg-info/
+
 *.db
+*.sqlite
+*.sqlite3
 
+backend/uploads/
 
+node_modules/
+frontend/node_modules/
+
+.next/
+out/
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+docker-compose.override.yml
+
+.vscode/
+.idea/
+*.swp
+*.swo
+*.sublime-project
+*.sublime-workspace
+
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db

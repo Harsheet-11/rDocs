@@ -3,7 +3,10 @@
 import { useState, useRef } from "react"
 
 import axios from "axios"
+import { api } from "../../lib/api"
+
   
+// Type for each extracted PDF line
 export interface PdfLine {
   page: number           
   line_on_page: number   
@@ -11,6 +14,7 @@ export interface PdfLine {
   text: string           
 }
 
+// API response structure after upload
 interface UploadResponse {
   success: boolean
   paper_id: number
@@ -25,6 +29,7 @@ interface UploadResponse {
   }[]
 }
 
+// Props received from parent component
 export interface PdfUploaderProps {
   onUploadSuccess: (data: UploadResponse) => void
  
@@ -44,6 +49,7 @@ export default function PdfUploader({ onUploadSuccess }: PdfUploaderProps) {
 
   function validateFile(file: File): string | null {
 
+    // Allow only PDF
     if (file.type !== "application/pdf") {
       return "Please upload a PDF file only."
     }
@@ -66,6 +72,7 @@ export default function PdfUploader({ onUploadSuccess }: PdfUploaderProps) {
       return   
     }
 
+    // Start upload
     setIsUploading(true)
     setUploadProgress(0)
     
@@ -75,23 +82,24 @@ export default function PdfUploader({ onUploadSuccess }: PdfUploaderProps) {
       formData.append("file", file)
 
       const response = await axios.post<UploadResponse>(
-        "http://localhost:8000/api/upload",
-        formData,                               
+        api.upload,
+        formData,
         {
           headers: {
             "Content-Type": "multipart/form-data",
           },
           onUploadProgress: (progressEvent) => {
-
             if (progressEvent.total) {
-              const progress = Math.round(
-                (progressEvent.loaded / progressEvent.total) * 100
-              )
-              setUploadProgress(progress)
+                const progress = Math.round(
+                  (progressEvent.loaded / progressEvent.total) * 100
+                )
+                setUploadProgress(progress)
+              }
             }
           }
-        }
-      )
+        )
+
+      // Send uploaded data to parent
       onUploadSuccess(response.data)
 
     } catch (err) {
@@ -104,23 +112,27 @@ export default function PdfUploader({ onUploadSuccess }: PdfUploaderProps) {
         setError("Something went wrong. Please check your internet connection.")
       }
     } finally {
-        
+      
+      // Reset upload state
       setIsUploading(false)
       setUploadProgress(0)
     }
   }
 
+  // Triggered while dragging file
   function handleDragOver(e: React.DragEvent<HTMLDivElement>) {
 
     e.preventDefault()
     setIsDragging(true)   
   }
 
+  // Triggered when drag leaves area
   function handleDragLeave(e: React.DragEvent<HTMLDivElement>) {
     e.preventDefault()
     setIsDragging(false)   
   }
 
+  // Triggered when file dropped
   function handleDrop(e: React.DragEvent<HTMLDivElement>) {
     e.preventDefault()
     setIsDragging(false)   
@@ -131,6 +143,7 @@ export default function PdfUploader({ onUploadSuccess }: PdfUploaderProps) {
     }
   }
 
+  // Triggered when selecting file manually
   function handleFileInputChange(e: React.ChangeEvent<HTMLInputElement>) {
 
     const files = e.target.files
@@ -176,11 +189,7 @@ export default function PdfUploader({ onUploadSuccess }: PdfUploaderProps) {
           }
           ${isUploading ? "pointer-events-none opacity-60" : ""}
         `}
-          
-          
-          
-          
-          
+
       >
         
         {  }

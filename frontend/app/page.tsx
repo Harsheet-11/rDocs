@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react"
 import axios from "axios"
+import { api } from "../lib/api"
 
 import PdfUploader from "./components/PdfUploader"
 import ClaimCard from "./components/ClaimCard"
@@ -57,6 +58,7 @@ interface AnalysisResponse {
 }
 
 export default function HomePage() {
+  
   const [implementation, setImplementation] = useState<Implementation>({})
   const [activeTab, setActiveTab] = useState<
     "claims" | "implementation"
@@ -114,7 +116,7 @@ export default function HomePage() {
       console.log("🔵 Calling backend...")
 
       const response = await axios.post<AnalysisResponse>(
-        `http://localhost:8000/api/analyze/${paperId}`
+        api.analyze(paperId!)
       )
 
       console.log("🟢 Response:", response.data)

@@ -14,8 +14,6 @@ from .nodes import (
 import logging
 logger = logging.getLogger(__name__)
 
-# backend/app/services/graph/pipeline.py
-# CHANGE: route_to_evidence_finders()
 # Instead of running ALL claims in parallel,
 # limit to 5 at a time to avoid rate limits
 

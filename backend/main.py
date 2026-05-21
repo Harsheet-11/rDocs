@@ -55,21 +55,30 @@ UPLOAD_DIR = Path(__file__).parent / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
 logger.info(f"Upload directory: {UPLOAD_DIR}")
 
-
+# Health Check API
 @app.get("/api/health")
 async def health_check():
     return {"status": "ok", "message": "Server is running"}
+
+
+# Upload PDF API
 
 @app.post("/api/upload")
 async def upload_pdf(file: UploadFile = File(...)):
     logger.info(f"Upload request: {file.filename}")
 
+    # Check filename exists
+    
     if not file.filename:
         raise HTTPException(status_code=400, detail="Filename is missing")
 
+    # Allow only PDF files
+    
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files accepted")
 
+    # Validate content type
+    
     if file.content_type and file.content_type != "application/pdf":
         raise HTTPException(status_code=400, detail=f"Invalid file type: {file.content_type}")
 
@@ -117,7 +126,7 @@ async def upload_pdf(file: UploadFile = File(...)):
         logger.exception("Unexpected server error during upload")
         raise HTTPException(status_code=500, detail="Server error while processing PDF")
 
-# ── UPDATED ANALYZE ENDPOINT ─────────────────────────────────────────────
+# Analyze Paper API
 
 @app.post("/api/analyze/{paper_id}")
 async def analyze_paper_endpoint(paper_id: int):
@@ -132,12 +141,13 @@ async def analyze_paper_endpoint(paper_id: int):
             detail=f"Paper {paper_id} not found"
         )
     
-    # Check cache — but ONLY return cache if it has actual results
+    # Check cached results
     existing_claims = get_paper_results(paper_id)
     existing_impl   = get_paper_implementation(paper_id)
     
+    # Return cache if already analyzed
     if existing_claims is not None and len(existing_claims) > 0:
-        # Cache hit with real data — return it
+        
         logger.info(
             f"Paper {paper_id}: returning cached results "
             f"({len(existing_claims)} claims)"
@@ -216,6 +226,7 @@ async def analyze_paper_endpoint(paper_id: int):
         "cached":          False
     }
 
+# Get Paper Data API
 
 @app.get("/api/paper/{paper_id}")
 async def get_paper_data(paper_id: int):
@@ -229,5 +240,5 @@ async def get_paper_data(paper_id: int):
     return {
         "paper": paper,
         "lines": lines,
-        "claims": claims  # None = not analyzed, list = analyzed
+        "claims": claims 
     }

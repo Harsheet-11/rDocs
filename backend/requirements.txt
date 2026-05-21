@@ -6,3 +6,6 @@ uvicorn
 groq
 langgraph
 langchain-groq
+chromadb 
+sentence-transformers
+torch

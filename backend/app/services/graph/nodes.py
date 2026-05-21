@@ -34,18 +34,23 @@ OVERLAP    = 10    # overlap between chunks
 
 from typing import Union
 
+# Convert LLM content safely into string
+
 def normalize_llm_content(content: Union[str, list[Any]]) -> str:
+    # If already string
     if isinstance(content, str):
         return content
 
-    # content is a list -> flatten safely
+    # Convert list into string
     return "\n".join(
         item if isinstance(item, str) else json.dumps(item)
         for item in content
     )
 
 
-# Converts line dicts to a readable tagged string 
+# Convert PDF lines into tagged text
+# Example:
+# [P1 L5] Some text
  
 def lines_to_tagged_text(lines: List[Dict]) -> str:
     parts = []
@@ -54,7 +59,8 @@ def lines_to_tagged_text(lines: List[Dict]) -> str:
         parts.append(f"{tag} {line['text']}")
     return "\n".join(parts)
     
-# Splits lines list into overlapping chunks    
+# Splits lines list into overlapping chunks 
+   
 def split_lines_into_chunks(lines: List[Dict]) -> List[List[Dict]]:
     chunks = []
     start  = 0
@@ -104,6 +110,8 @@ def safe_parse_json_list(raw: str) -> List[Dict]:
     
     logger.warning(f"Could not parse JSON list from: {text[:200]}")
     return []
+
+# Safely parse JSON dictionary
 
 def safe_parse_json_dict(raw: str) -> Dict:
     text = raw.strip()
@@ -158,8 +166,10 @@ RULES:
 4. Empty array [] is valid if no claims are found in this section."""
 
 
-# INPUT  (reads from state): state["lines"]
-# OUTPUT (writes to state):  claims, paper_text, total_claims_found, current_step
+# NODE 1 → Extract Claims
+# INPUT  → lines
+# OUTPUT → claims
+
 def claim_extractor_node(state: PaperAnalysisState) -> Dict[str, Any]:
 
     logger.info("NODE 1: Claim Extractor starting")
@@ -178,9 +188,7 @@ def claim_extractor_node(state: PaperAnalysisState) -> Dict[str, Any]:
 
     all_claims = []
 
-    # -----------------------------
-    # EXTRACT CLAIMS FROM CHUNKS
-    # -----------------------------
+    # Process each chunk
 
     for i, chunk in enumerate(chunks):
 
@@ -222,13 +230,14 @@ Return ONLY the JSON array."""
             # Convert AIMessage content safely to string
             content = response.content
 
+            # Convert list → string if needed
             if isinstance(content, list):
                 content = "\n".join(
                     item if isinstance(item, str)
                     else json.dumps(item)
                     for item in content
                 )
-
+            # Parse JSON safely
             parsed_claims = safe_parse_json_list(content)
 
             logger.info(
@@ -242,9 +251,7 @@ Return ONLY the JSON array."""
             logger.error(f"Chunk {i+1} failed: {e}")
             continue
 
-    # -----------------------------
     # VALIDATE CLAIMS
-    # -----------------------------
 
     valid_claims = []
 
@@ -265,6 +272,7 @@ Return ONLY the JSON array."""
             "line"
         ]
 
+        # Skip invalid claim
         if not all(k in claim for k in required_fields):
             continue
 
@@ -285,21 +293,21 @@ Return ONLY the JSON array."""
 
         valid_claims.append(claim)
 
-    # -----------------------------
-    # DEDUPLICATE
-    # -----------------------------
+    # Remove duplicate claims
 
     seen = set()
     unique = []
 
     for claim in valid_claims:
 
+        # Create normalized key
         key = re.sub(
             r"[^a-z0-9]",
             "",
             claim["claim_text"].lower()
         )[:80]
 
+        # Add unique only
         if key and key not in seen:
             seen.add(key)
             unique.append(claim)
@@ -317,14 +325,18 @@ Return ONLY the JSON array."""
     }
     
     
+# NODE 2 → Find Evidence
     
 def evidence_finder_node(state: PaperAnalysisState, claim: Dict[str, Any]) -> Dict[str, Any]:
 
+    # Get claim text
     claim_text = claim.get("claim_text", "unknown claim")
     logger.info(f"Evidence finder: checking '{claim_text[:50]}...'")
 
+    # Get paper text
     paper_text = state.get("paper_text", "")
     
+    # If no paper text
     if not paper_text:
         logger.warning(f"Evidence finder: no paper_text available for claim '{claim_text[:30]}'")
         return {
@@ -399,7 +411,7 @@ RULES:
 
         evidence_data = safe_parse_json_dict(content)
         
-
+        # Merge claim + evidence
         enriched_claim = {
             **claim,
             **evidence_data,
@@ -442,12 +454,16 @@ RULES:
     
     
     
-    
+# NODE 3 → Extract Implementation Guide
+   
 def implementation_extractor_node(state: PaperAnalysisState) -> Dict[str, Any]:
     
     logger.info("NODE 3: Implementation Extractor starting")
+    
+    # Get paper text
     paper_text = state["paper_text"]
     
+    # Reduce very large text
     if len(paper_text) > 12000:
         relevant_text = paper_text[:8000] + "\n...[middle section omitted]...\n" + paper_text[-2000:]
     else:
@@ -516,15 +532,15 @@ RULES:
         content = normalize_llm_content(response.content)
         implementation = safe_parse_json_dict(content)
         
-        # Ensure steps is a list (might be a single string if LLM misbehaves)
+        # Convert string → list if needed
         if isinstance(implementation.get("steps"), str):
             implementation["steps"] = [implementation["steps"]]
         
-        # Ensure requirements is a list
+        # Requirements list
         if isinstance(implementation.get("requirements"), str):
             implementation["requirements"] = [implementation["requirements"]]
         
-        # Ensure key_challenges is a list
+         # Challenges list
         if isinstance(implementation.get("key_challenges"), str):
             implementation["key_challenges"] = [implementation["key_challenges"]]
         
@@ -551,18 +567,26 @@ RULES:
             "errors": [f"Implementation extraction failed: {str(e)}"]
         }
     
+# NODE 4 → Merge Final Results
     
 def merge_node(state: PaperAnalysisState) -> Dict[str, Any]:
     
     logger.info("NODE 4: Merge node starting")
+    
+    # Original claims
     claims = state.get("claims", [])
+    
+    # Claims with evidence
     claims_with_evidence = state.get("claims_with_evidence", [])
     
     processed_texts = set()
+    
+    # Track processed claims
     for c in claims_with_evidence:
         key = re.sub(r'[^a-z0-9]', '', c.get("claim_text", "").lower())[:50]
         processed_texts.add(key)
         
+    # Add missing claims
     for claim in claims:
         key = re.sub(r'[^a-z0-9]', '', claim.get("claim_text", "").lower())[:50]
         if key not in processed_texts:
@@ -573,11 +597,13 @@ def merge_node(state: PaperAnalysisState) -> Dict[str, Any]:
                 "verification_status": "unverified",
                 "verification_notes":  "Evidence verification was not completed",
             })
-            
+    
+    # Sort by page + line        
     claims_with_evidence.sort(
         key=lambda c: (c.get("page", 0), c.get("line", 0))
     )
     
+    # Total claims
     total = len(claims_with_evidence)
     verified_count = sum(
         1 for c in claims_with_evidence
