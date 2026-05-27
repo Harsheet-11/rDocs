@@ -50,3 +50,10 @@ docker-compose.override.yml
 .Trashes
 ehthumbs.db
 Thumbs.db
+*.txt
+
+test_supabase.py
+supabase_db.py
+
+# Test files
+test_*.py

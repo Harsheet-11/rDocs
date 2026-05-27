@@ -56,3 +56,35 @@ body {
 .animate-fade-in-up {
   animation: fadeInUp 0.8s ease-out forwards;
 }
+
+.pdf-highlight {
+  background-color: rgba(250, 204, 21, 0.5) !important;
+  color: transparent !important;
+  border-radius: 2px;
+  animation: pulse-highlight 2s ease-in-out;
+  padding: 2px 0;
+}
+
+@keyframes pulse-highlight {
+  0% {
+    background-color: rgba(250, 204, 21, 0.8);
+  }
+  50% {
+    background-color: rgba(250, 204, 21, 0.4);
+  }
+  100% {
+    background-color: rgba(250, 204, 21, 0.5);
+  }
+}
+
+.react-pdf__Page__textContent {
+  opacity: 1;
+}
+
+.react-pdf__Page__textContent span {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
